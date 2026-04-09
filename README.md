@@ -1,6 +1,6 @@
-# OBD-II Diagnostic Tool (ELM327-USB Web Interface)
+# ELM327 Diagnostic Dashboard
 
-A self-hosted web application for reading and clearing vehicle DTCs (Diagnostic Trouble Codes) through an ELM327-USB adapter.
+A self-hosted web dashboard for reading and clearing vehicle OBD-II trouble codes via an ELM327-USB adapter. Built with Python (FastAPI + pyserial) and a zero-dependency frontend. Includes a demo mode for testing without hardware.
 
 ## Architecture
 
@@ -9,22 +9,30 @@ Browser  <--HTTP-->  FastAPI (Python)  <--Serial/UART-->  ELM327-USB  <--OBD-II-
 ```
 
 - **Backend**: Python + FastAPI + pyserial. Handles all serial communication, AT command sequencing, and DTC byte decoding.
-- **Frontend**: Single-page HTML/CSS/JS. Talks to the backend via REST endpoints. Dark-themed diagnostic UI.
+- **Frontend**: Single-page HTML/CSS/JS served by the backend. Dark-themed diagnostic UI with no build step or dependencies.
 - **Demo mode**: Built-in simulation that returns sample DTCs, so you can test the full UI flow without any hardware.
 
 ## Setup
 
 ```bash
-# 1. Install dependencies
+# Clone the repo
+git clone https://github.com/YOUR_USERNAME/elm327-diagnostic-dashboard.git
+cd elm327-diagnostic-dashboard
+
+# Create and activate a virtual environment
+python3 -m venv venv
+source venv/bin/activate      # Linux / macOS
+# venv\Scripts\activate       # Windows
+
+# Install dependencies
 pip install -r requirements.txt
 
-# 2. Plug in your ELM327-USB adapter
+# Plug in your ELM327-USB adapter (or skip this step to use demo mode)
 
-# 3. Run the server
+# Run the server
 python app.py
 
-# 4. Open browser
-#    http://localhost:8080
+# Open your browser to http://localhost:8080
 ```
 
 ### Command-line options
@@ -45,10 +53,10 @@ sudo usermod -aG dialout $USER
 ## Usage
 
 1. **Select port**: The dropdown lists all detected serial ports plus a DEMO option.
-2. **Set baud rate**: Default 38400 works for most genuine ELM327 adapters. Some clones use 115200.
+2. **Set baud rate**: Default is auto-detect. 38400 works for most genuine ELM327 adapters. Some clones use 115200.
 3. **Connect**: Sends ATZ, ATE0, ATSP0, and probes the vehicle protocol automatically.
 4. **Read DTCs**: Sends OBD-II Service 03 (stored) and Service 07 (pending). Decodes the raw bytes into standard DTC format (P0301, etc.) and looks up descriptions from the built-in database.
-5. **Clear DTCs**: Sends OBD-II Service 04. This erases all stored/pending codes and turns off the MIL (Check Engine light). Readiness monitors will reset, so you may need several drive cycles before they all pass again.
+5. **Clear DTCs**: Sends OBD-II Service 04. This erases all stored/pending codes and turns off the Check Engine light (MIL). Readiness monitors will reset, so you may need several drive cycles before they all pass again.
 
 ## API Endpoints
 
@@ -63,14 +71,16 @@ sudo usermod -aG dialout $USER
 
 ## DTC Decoding
 
-Each DTC is 2 bytes. The first two bits of byte 1 encode the category:
+Each DTC is encoded as 2 bytes. The first two bits of byte 1 determine the category:
 
-- `00` = P (Powertrain)
-- `01` = C (Chassis)
-- `10` = B (Body)
-- `11` = U (Network)
+| Bits | Category       |
+|------|----------------|
+| `00` | P (Powertrain) |
+| `01` | C (Chassis)    |
+| `10` | B (Body)       |
+| `11` | U (Network)    |
 
-The remaining 14 bits form the numeric code. The built-in lookup table covers ~100+ common generic (P0xxx) codes. Manufacturer-specific codes (P1xxx) will still be read and displayed, but the description will note they are manufacturer-specific.
+The remaining 14 bits form the numeric code. The built-in lookup table covers 100+ common generic (P0xxx) codes. Manufacturer-specific codes (P1xxx) will still be read and displayed, but the description will note they are manufacturer-specific.
 
 ## Compatibility
 
@@ -81,12 +91,10 @@ The remaining 14 bits form the numeric code. The built-in lookup table covers ~1
 ## Troubleshooting
 
 - **"No ports found"**: Make sure the adapter is plugged in and the USB-serial driver (FTDI, CH340, CP2102) is installed.
-- **Connection timeout**: Try a different baud rate (38400 or 115200). Ensure the ignition is ON (engine can be off, but key must be in the ON/RUN position).
-- **"NO DATA" or empty DTCs**: The vehicle has no stored codes, or the protocol was not detected. Try `ATSP6` (force CAN 500k) instead of `ATSP0` (auto).
-- **Permission denied on Linux**: Add your user to the `dialout` group (see above).
+- **Connection timeout**: Try a specific baud rate (38400 or 115200) instead of auto-detect. Ensure the ignition is ON (engine can be off, but the key must be in the ON/RUN position).
+- **"NO DATA" or empty DTCs**: The vehicle has no stored codes, or the protocol was not detected. Try setting `ATSP6` (force CAN 500k) instead of `ATSP0` (auto).
+- **Permission denied on Linux**: Add your user to the `dialout` group (see setup section above).
 
-python3 -m venv venv
-source venv/bin/activate      # on Linux/Mac
-# venv\Scripts\activate       # on Windows
-pip install -r requirements.txt
-python app.py
+## License
+
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
