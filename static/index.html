@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OBD-II Diagnostic Tool</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-primary: #0a0c10;
+    --bg-secondary: #12151c;
+    --bg-card: #181c26;
+    --bg-card-hover: #1e2330;
+    --border: #252a36;
+    --border-active: #3a4058;
+    --text-primary: #e8eaf0;
+    --text-secondary: #8890a4;
+    --text-muted: #555d74;
+    --amber: #f0a830;
+    --amber-dim: #c08820;
+    --amber-glow: rgba(240, 168, 48, 0.15);
+    --red: #e84545;
+    --red-dim: #b83030;
+    --red-glow: rgba(232, 69, 69, 0.12);
+    --green: #30c870;
+    --green-dim: #20a050;
+    --green-glow: rgba(48, 200, 112, 0.12);
+    --blue: #4890f0;
+    --blue-glow: rgba(72, 144, 240, 0.12);
+    --pending-color: #d0a020;
+    --pending-glow: rgba(208, 160, 32, 0.10);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Outfit', sans-serif;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Subtle grid texture */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .app { position: relative; z-index: 1; max-width: 960px; margin: 0 auto; padding: 32px 24px; }
+
+  /* ---- Header ---- */
+  .header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 36px;
+  }
+  .header-icon {
+    width: 48px; height: 48px;
+    background: linear-gradient(135deg, var(--amber), var(--amber-dim));
+    border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px;
+    box-shadow: 0 0 24px var(--amber-glow);
+    flex-shrink: 0;
+  }
+  .header-text h1 {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
+  }
+  .header-text p {
+    font-size: 13px;
+    color: var(--text-secondary);
+    margin-top: 2px;
+  }
+
+  /* ---- Cards ---- */
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 24px;
+    margin-bottom: 20px;
+    transition: border-color 0.2s;
+  }
+  .card:hover { border-color: var(--border-active); }
+  .card-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text-muted);
+    margin-bottom: 16px;
+  }
+
+  /* ---- Connection Panel ---- */
+  .conn-row {
+    display: flex;
+    gap: 12px;
+    align-items: end;
+    flex-wrap: wrap;
+  }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
+  .field select, .field input {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .field select:focus, .field input:focus { border-color: var(--amber); }
+  .field select { min-width: 260px; cursor: pointer; }
+  .field input { width: 100px; }
+
+  /* ---- Buttons ---- */
+  .btn {
+    font-family: 'Outfit', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 10px 20px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none;
+  }
+  .btn-primary {
+    background: var(--amber);
+    color: #0a0c10;
+    box-shadow: 0 0 20px var(--amber-glow);
+  }
+  .btn-primary:hover:not(:disabled) { background: #f5b840; }
+  .btn-danger {
+    background: var(--red);
+    color: #fff;
+    box-shadow: 0 0 20px var(--red-glow);
+  }
+  .btn-danger:hover:not(:disabled) { background: #f05050; }
+  .btn-secondary {
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+  }
+  .btn-secondary:hover:not(:disabled) {
+    background: var(--bg-card-hover);
+    color: var(--text-primary);
+  }
+
+  /* ---- Status Badge ---- */
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 16px;
+    padding: 12px 16px;
+    background: var(--bg-secondary);
+    border-radius: 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--text-secondary);
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .status-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    flex-shrink: 0;
+  }
+  .status-dot.connected { background: var(--green); box-shadow: 0 0 8px var(--green-glow); }
+  .status-dot.error { background: var(--red); box-shadow: 0 0 8px var(--red-glow); }
+  .status-item { display: flex; align-items: center; gap: 6px; }
+  .status-sep { color: var(--text-muted); }
+
+  /* ---- Action Row ---- */
+  .action-row {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+
+  /* ---- DTC Table ---- */
+  .dtc-section-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .dtc-section-label .count {
+    background: var(--bg-secondary);
+    padding: 2px 8px;
+    border-radius: 6px;
+    color: var(--text-secondary);
+  }
+
+  .dtc-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 24px; }
+
+  .dtc-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 14px 18px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    transition: all 0.2s;
+    animation: slideIn 0.3s ease-out both;
+  }
+  .dtc-row:hover { border-color: var(--border-active); background: var(--bg-card-hover); }
+  .dtc-row.pending-row { border-left: 3px solid var(--pending-color); }
+  .dtc-row.stored-row { border-left: 3px solid var(--red); }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .dtc-code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--amber);
+    min-width: 70px;
+    letter-spacing: 0.03em;
+  }
+  .dtc-row.pending-row .dtc-code { color: var(--pending-color); }
+
+  .dtc-desc {
+    font-size: 14px;
+    color: var(--text-secondary);
+    line-height: 1.4;
+    flex: 1;
+  }
+
+  .dtc-badge {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 4px 10px;
+    border-radius: 6px;
+    flex-shrink: 0;
+  }
+  .dtc-badge.stored { background: var(--red-glow); color: var(--red); }
+  .dtc-badge.pending { background: var(--pending-glow); color: var(--pending-color); }
+
+  /* ---- Empty / Loading states ---- */
+  .empty-state {
+    text-align: center;
+    padding: 48px 24px;
+    color: var(--text-muted);
+  }
+  .empty-state .icon { font-size: 36px; margin-bottom: 12px; opacity: 0.5; }
+  .empty-state h3 { font-size: 15px; font-weight: 500; color: var(--text-secondary); margin-bottom: 6px; }
+  .empty-state p { font-size: 13px; }
+
+  .spinner {
+    width: 20px; height: 20px;
+    border: 2px solid var(--border);
+    border-top-color: var(--amber);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    display: inline-block;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .loading-overlay {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 40px;
+    color: var(--text-secondary);
+    font-size: 14px;
+  }
+
+  /* ---- Toast / Notification ---- */
+  .toast-container { position: fixed; top: 24px; right: 24px; z-index: 999; display: flex; flex-direction: column; gap: 8px; }
+  .toast {
+    font-family: 'Outfit', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 12px 20px;
+    border-radius: 10px;
+    color: #fff;
+    animation: toastIn 0.3s ease-out, toastOut 0.3s ease-in 3.5s forwards;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+    max-width: 360px;
+  }
+  .toast.success { background: var(--green-dim); }
+  .toast.error { background: var(--red-dim); }
+  .toast.info { background: #305898; }
+
+  @keyframes toastIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+  @keyframes toastOut { from { opacity: 1; } to { opacity: 0; transform: translateY(-10px); } }
+
+  /* ---- Confirm Modal ---- */
+  .modal-backdrop {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.6);
+    backdrop-filter: blur(4px);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 900;
+    animation: fadeIn 0.2s;
+  }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  .modal {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+    max-width: 420px;
+    width: 90%;
+    animation: modalIn 0.25s ease-out;
+  }
+  @keyframes modalIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+  .modal h3 { font-size: 17px; font-weight: 600; margin-bottom: 10px; }
+  .modal p { font-size: 14px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 20px; }
+  .modal .btn-row { display: flex; gap: 10px; justify-content: flex-end; }
+
+  /* ---- Responsive ---- */
+  @media (max-width: 640px) {
+    .app { padding: 20px 16px; }
+    .conn-row { flex-direction: column; align-items: stretch; }
+    .field select { min-width: unset; width: 100%; }
+    .dtc-row { flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 14px; }
+    .dtc-badge { align-self: flex-start; }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="header-icon">&#9881;</div>
+    <div class="header-text">
+      <h1>OBD-II Diagnostic Tool</h1>
+      <p>Read and clear vehicle trouble codes via ELM327</p>
+    </div>
+  </div>
+
+  <!-- Connection Card -->
+  <div class="card">
+    <div class="card-title">Connection</div>
+    <div class="conn-row">
+      <div class="field" style="flex:1; min-width: 200px;">
+        <label>Serial Port</label>
+        <select id="portSelect">
+          <option value="">Scanning ports...</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Baud Rate</label>
+        <input id="baudInput" type="number" value="38400">
+      </div>
+      <button class="btn btn-primary" id="connectBtn" onclick="handleConnect()">Connect</button>
+    </div>
+    <div class="status-bar" id="statusBar">
+      <div class="status-item">
+        <div class="status-dot" id="statusDot"></div>
+        <span id="statusText">Disconnected</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Action Row -->
+  <div class="action-row">
+    <button class="btn btn-primary" id="readBtn" onclick="readDTCs()" disabled>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 3h12M2 8h12M2 13h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      Read DTCs
+    </button>
+    <button class="btn btn-danger" id="clearBtn" onclick="confirmClear()" disabled>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      Clear All DTCs
+    </button>
+  </div>
+
+  <!-- DTC Results -->
+  <div id="dtcResults">
+    <div class="card">
+      <div class="empty-state">
+        <div class="icon">&#128269;</div>
+        <h3>No Diagnostic Data</h3>
+        <p>Connect to your ELM327 adapter and tap "Read DTCs" to scan for trouble codes.</p>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Toast Container -->
+<div class="toast-container" id="toasts"></div>
+
+<!-- Clear Confirmation Modal (hidden) -->
+<div class="modal-backdrop" id="clearModal" style="display:none">
+  <div class="modal">
+    <h3>Clear All Trouble Codes?</h3>
+    <p>This will erase all stored and pending DTCs and turn off the Check Engine light (MIL). The vehicle may need to complete several drive cycles before readiness monitors reset.</p>
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-danger" onclick="executeClear()">Clear DTCs</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// =========================================================================
+// State
+// =========================================================================
+let connected = false;
+
+// =========================================================================
+// API Helpers
+// =========================================================================
+async function api(method, path, body) {
+  const opts = { method, headers: { 'Content-Type': 'application/json' } };
+  if (body) opts.body = JSON.stringify(body);
+  const res = await fetch('/api' + path, opts);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.detail || 'Request failed');
+  return data;
+}
+
+// =========================================================================
+// Port Discovery
+// =========================================================================
+async function loadPorts() {
+  try {
+    const data = await api('GET', '/ports');
+    const sel = document.getElementById('portSelect');
+    sel.innerHTML = '';
+
+    if (data.demo_available) {
+      const opt = document.createElement('option');
+      opt.value = 'DEMO';
+      opt.textContent = 'DEMO MODE (no hardware)';
+      sel.appendChild(opt);
+    }
+
+    for (const p of data.ports) {
+      const opt = document.createElement('option');
+      opt.value = p.device;
+      opt.textContent = `${p.device}  -  ${p.description}`;
+      sel.appendChild(opt);
+    }
+
+    if (!data.ports.length && !data.demo_available) {
+      sel.innerHTML = '<option value="">No ports found</option>';
+    }
+  } catch (e) {
+    console.error('Port scan failed:', e);
+    document.getElementById('portSelect').innerHTML = '<option value="">Port scan failed</option>';
+  }
+}
+
+// =========================================================================
+// Connect / Disconnect
+// =========================================================================
+async function handleConnect() {
+  if (connected) {
+    await doDisconnect();
+    return;
+  }
+
+  const port = document.getElementById('portSelect').value;
+  const baudrate = parseInt(document.getElementById('baudInput').value) || 38400;
+
+  if (!port) { toast('Select a port first', 'error'); return; }
+
+  setConnecting(true);
+  try {
+    const data = await api('POST', '/connect', { port, baudrate });
+    connected = true;
+    updateStatus(data);
+    enableButtons(true);
+    document.getElementById('connectBtn').textContent = 'Disconnect';
+    toast(`Connected to ${data.elm_version}`, 'success');
+  } catch (e) {
+    toast(`Connection failed: ${e.message}`, 'error');
+    updateStatusDisconnected();
+  }
+  setConnecting(false);
+}
+
+async function doDisconnect() {
+  try { await api('POST', '/disconnect'); } catch {}
+  connected = false;
+  enableButtons(false);
+  updateStatusDisconnected();
+  document.getElementById('connectBtn').textContent = 'Connect';
+  document.getElementById('dtcResults').innerHTML = `
+    <div class="card"><div class="empty-state">
+      <div class="icon">&#128269;</div>
+      <h3>No Diagnostic Data</h3>
+      <p>Connect to your ELM327 adapter and tap "Read DTCs" to scan for trouble codes.</p>
+    </div></div>`;
+  toast('Disconnected', 'info');
+}
+
+// =========================================================================
+// Read DTCs
+// =========================================================================
+async function readDTCs() {
+  if (!connected) return;
+  document.getElementById('readBtn').disabled = true;
+  document.getElementById('dtcResults').innerHTML = `
+    <div class="card"><div class="loading-overlay"><div class="spinner"></div> Querying ECU for trouble codes...</div></div>`;
+
+  try {
+    const data = await api('GET', '/dtcs');
+    renderDTCs(data.stored, data.pending);
+  } catch (e) {
+    toast(`Read failed: ${e.message}`, 'error');
+    document.getElementById('dtcResults').innerHTML = `
+      <div class="card"><div class="empty-state">
+        <div class="icon">&#9888;</div>
+        <h3>Read Failed</h3>
+        <p>${e.message}</p>
+      </div></div>`;
+  }
+  document.getElementById('readBtn').disabled = false;
+}
+
+function renderDTCs(stored, pending) {
+  const container = document.getElementById('dtcResults');
+  const total = stored.length + pending.length;
+
+  if (total === 0) {
+    container.innerHTML = `
+      <div class="card"><div class="empty-state">
+        <div class="icon" style="color: var(--green);">&#10004;</div>
+        <h3>No Trouble Codes Found</h3>
+        <p>The ECU reported zero stored or pending DTCs. Your vehicle looks good!</p>
+      </div></div>`;
+    return;
+  }
+
+  let html = '<div class="card">';
+
+  if (stored.length) {
+    html += `<div class="dtc-section-label">
+      <span style="color: var(--red);">&#9679;</span> Stored DTCs
+      <span class="count">${stored.length}</span>
+    </div><div class="dtc-list">`;
+    stored.forEach((d, i) => {
+      html += `<div class="dtc-row stored-row" style="animation-delay:${i * 60}ms">
+        <span class="dtc-code">${esc(d.code)}</span>
+        <span class="dtc-desc">${esc(d.description)}</span>
+        <span class="dtc-badge stored">Stored</span>
+      </div>`;
+    });
+    html += '</div>';
+  }
+
+  if (pending.length) {
+    html += `<div class="dtc-section-label">
+      <span style="color: var(--pending-color);">&#9679;</span> Pending DTCs
+      <span class="count">${pending.length}</span>
+    </div><div class="dtc-list">`;
+    pending.forEach((d, i) => {
+      html += `<div class="dtc-row pending-row" style="animation-delay:${(stored.length + i) * 60}ms">
+        <span class="dtc-code">${esc(d.code)}</span>
+        <span class="dtc-desc">${esc(d.description)}</span>
+        <span class="dtc-badge pending">Pending</span>
+      </div>`;
+    });
+    html += '</div>';
+  }
+
+  html += '</div>';
+  container.innerHTML = html;
+}
+
+// =========================================================================
+// Clear DTCs
+// =========================================================================
+function confirmClear() {
+  document.getElementById('clearModal').style.display = 'flex';
+}
+function closeModal() {
+  document.getElementById('clearModal').style.display = 'none';
+}
+
+async function executeClear() {
+  closeModal();
+  document.getElementById('clearBtn').disabled = true;
+  try {
+    const data = await api('POST', '/clear');
+    toast(data.message || 'DTCs cleared', 'success');
+    // Re-read to refresh UI
+    await readDTCs();
+  } catch (e) {
+    toast(`Clear failed: ${e.message}`, 'error');
+  }
+  document.getElementById('clearBtn').disabled = false;
+}
+
+// =========================================================================
+// UI Helpers
+// =========================================================================
+function updateStatus(data) {
+  document.getElementById('statusDot').className = 'status-dot connected';
+  document.getElementById('statusBar').innerHTML = `
+    <div class="status-item">
+      <div class="status-dot connected"></div>
+      <span style="color: var(--green);">Connected</span>
+    </div>
+    <span class="status-sep">/</span>
+    <span>${esc(data.elm_version)}</span>
+    <span class="status-sep">/</span>
+    <span>${esc(data.protocol)}</span>`;
+}
+
+function updateStatusDisconnected() {
+  document.getElementById('statusBar').innerHTML = `
+    <div class="status-item">
+      <div class="status-dot"></div>
+      <span>Disconnected</span>
+    </div>`;
+}
+
+function setConnecting(loading) {
+  const btn = document.getElementById('connectBtn');
+  btn.disabled = loading;
+  btn.innerHTML = loading ? '<div class="spinner"></div> Connecting...' : 'Connect';
+}
+
+function enableButtons(on) {
+  document.getElementById('readBtn').disabled = !on;
+  document.getElementById('clearBtn').disabled = !on;
+}
+
+function toast(msg, type = 'info') {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  document.getElementById('toasts').appendChild(el);
+  setTimeout(() => el.remove(), 4000);
+}
+
+function esc(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+// =========================================================================
+// Init
+// =========================================================================
+loadPorts();
+</script>
+</body>
+</html>
